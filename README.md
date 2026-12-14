@@ -9,7 +9,7 @@
 
 |     Platform      |   Version   |
 |-------------------|:-----------:|
-| .Net MAUI Android | API 21+     |
+| .Net MAUI Android | API 21+ (.NET 10) / API 24+ (.NET 11) |
 | .Net MAUI iOS.    | iOS 15.0+   |
 | Mac Catalyst      | 15.0+       |
 | Windows           | 10.0.17763+ |
@@ -18,7 +18,7 @@
 `Plugin.Maui.AppRating` is available via NuGet, grab the latest package and install it in your solution:
 
 ```bash
-dotnet add package Plugin.Maui.AppRating --version 1.3.0
+dotnet add package Plugin.Maui.AppRating --version 1.4.0
 ```
 
 In your `MauiProgram` class add the following using statement:
@@ -32,6 +32,17 @@ Finally, add the default instance of the plugin as a singleton to inject it in y
 ```csharp
 builder.Services.AddSingleton<IAppRating>(AppRating.Default);
 ```
+## Version 1.4.0
+### New Features
+- Added `.NET MAUI 11` support to all platforms.
+- Removed `.NET 9` platform support. Projects still on .NET 9 should keep using version 1.3.0.
+- Updated sample project to .NET 11.
+
+**Breaking Change :exclamation:**
+- Dropped the `net9.0` target frameworks.
+- Android minimum is API 24 when targeting .NET 11 (required by the .NET 11 Android SDK).
+
+Click [here](https://github.com/FabriBertani/Plugin.Maui.AppRating/releases/tag/v1.4.0) to see the full Changelog!
 
 ## Version 1.3.0
 ### New Features
