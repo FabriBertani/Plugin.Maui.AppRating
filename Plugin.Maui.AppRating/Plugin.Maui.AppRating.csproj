@@ -1,13 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
-        <TargetFrameworks>net9.0;net9.0-android;net9.0-ios;net9.0-maccatalyst;net10.0;net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
-		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net9.0-windows10.0.19041.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+        <TargetFrameworks>net10.0;net10.0-android;net10.0-ios;net10.0-maccatalyst;net11.0;net11.0-android;net11.0-ios;net11.0-maccatalyst</TargetFrameworks>
+        <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</TargetFrameworks>
 
         <UseMaui>true</UseMaui>
         <SingleProject>true</SingleProject>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <SkipValidateMauiImplicitPackageReferences>true</SkipValidateMauiImplicitPackageReferences>
 
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
@@ -28,10 +28,10 @@
         <PublishRepositoryUrl>true</PublishRepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageTags>dotnet-maui;maui;toolkit;Plugin.Maui.AppRating;kit;AppRating;rating;android;ios;windows;maccatalyst;</PackageTags>
-        <AssemblyVersion>1.3.0</AssemblyVersion>
-        <FileVersion>1.3.0</FileVersion>
-        <Version>1.3.0</Version>
-        <PackageVersion>1.3.0</PackageVersion>
+        <AssemblyVersion>1.4.0</AssemblyVersion>
+        <FileVersion>1.4.0</FileVersion>
+        <Version>1.4.0</Version>
+        <PackageVersion>1.4.0</PackageVersion>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <NeutralLanguage>en</NeutralLanguage>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
@@ -48,12 +48,12 @@
         <None Include="**\*.net.cs" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
     </ItemGroup>
 
-	<ItemGroup Condition="$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)').StartsWith('net9.'))">
-        <PackageReference Include="Microsoft.Maui.Controls" Version="9.0.120" />
+    <ItemGroup Condition="$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)').StartsWith('net10.'))">
+        <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.130" />
     </ItemGroup>
 
-    <ItemGroup Condition="$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)').StartsWith('net10.'))">
-        <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.80" />
+    <ItemGroup Condition="$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)').StartsWith('net11.'))">
+        <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
     </ItemGroup>
 
     <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
