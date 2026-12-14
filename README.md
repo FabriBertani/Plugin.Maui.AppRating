@@ -18,7 +18,7 @@
 `Plugin.Maui.AppRating` is available via NuGet, grab the latest package and install it in your solution:
 
 ```bash
-dotnet add package Plugin.Maui.AppRating --version 1.3.0
+dotnet add package Plugin.Maui.AppRating --version 1.4.0
 ```
 
 In your `MauiProgram` class add the following using statement:
@@ -32,6 +32,16 @@ Finally, add the default instance of the plugin as a singleton to inject it in y
 ```csharp
 builder.Services.AddSingleton<IAppRating>(AppRating.Default);
 ```
+## Version 1.4.0
+### New Features
+- Added `.NET MAUI 11` support to all platforms.
+- Removed `.NET 9` platform support. Projects still on .NET 9 should keep using version 1.3.0.
+- Updated sample project to .NET 11.
+
+**Breaking Change :exclamation:**
+- Dropped the `net9.0` target frameworks.
+
+Click [here](https://github.com/FabriBertani/Plugin.Maui.AppRating/releases/tag/v1.4.0) to see the full Changelog!
 
 ## Version 1.3.0
 ### New Features
