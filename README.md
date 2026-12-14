@@ -9,7 +9,7 @@
 
 |     Platform      |   Version   |
 |-------------------|:-----------:|
-| .Net MAUI Android | API 21+     |
+| .Net MAUI Android | API 21+ (.NET 10) / API 24+ (.NET 11) |
 | .Net MAUI iOS.    | iOS 15.0+   |
 | Mac Catalyst      | 15.0+       |
 | Windows           | 10.0.17763+ |
@@ -40,6 +40,7 @@ builder.Services.AddSingleton<IAppRating>(AppRating.Default);
 
 **Breaking Change :exclamation:**
 - Dropped the `net9.0` target frameworks.
+- Android minimum is API 24 when targeting .NET 11 (required by the .NET 11 Android SDK).
 
 Click [here](https://github.com/FabriBertani/Plugin.Maui.AppRating/releases/tag/v1.4.0) to see the full Changelog!
 

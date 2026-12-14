@@ -10,6 +10,7 @@
 
 **Breaking changes:**
 - Dropped the `net9.0` target frameworks.
+- Android minimum is API 24 when targeting .NET 11 (required by the .NET 11 Android SDK).
 
 ## 1.3.0 (2025/07/27)
 [Full Changelog](https://github.com/FabriBertani/Plugin.Maui.AppRating/compare/v1.2.3...v1.3.0)
