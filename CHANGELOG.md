@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 (2026/12/14)
+[Full Changelog](https://github.com/FabriBertani/Plugin.Maui.AppRating/compare/v1.3.0...v1.4.0)
+
+**Implemented enhancements:**
+- Added .NET MAUI 11 support to all platforms.
+- Removed .NET 9 platform support.
+- Updated sample project to .NET 11.
+
+**Breaking changes:**
+- Dropped the `net9.0` target frameworks.
+
 ## 1.3.0 (2025/07/27)
 [Full Changelog](https://github.com/FabriBertani/Plugin.Maui.AppRating/compare/v1.2.3...v1.3.0)
 
