@@ -8,7 +8,7 @@ namespace AppRatingSample
 
         // We are using the Instagram application as an example here
         private const string androidPackageName = "com.instagram.android";
-        private const string iOSApplicationId = "id389801252";
+        private const string iOSApplicationId = "389801252";
         private const string windowsProductId = "9nblggh5l9xt";
 
         public MainPage(IAppRating appRating)
@@ -25,20 +25,22 @@ namespace AppRatingSample
 
         private async Task CheckAppCountAndRate()
         {
-            if (Preferences.Get("application_counter",0) >= 5)
+            var count = Preferences.Get("application_counter", 0) + 1;
+            Preferences.Set("application_counter", count);
+
+            if (count < 5)
+                return;
+
+            var wantsToRate = await MainThread.InvokeOnMainThreadAsync(() =>
+                DisplayAlertAsync("Rate this App!", "Are you enjoying the so far? Would you like to leave a review in the store?", "Yes", "No"));
+
+            if (!wantsToRate)
             {
-                await MainThread.InvokeOnMainThreadAsync(async () =>
-                {
-                    if (!await DisplayAlertAsync("Rate this App!", "Are you enjoying the so far? Would you like to leave a review in the store?", "Yes", "No"))
-                    {
-                        Preferences.Set("application_counter", 0);
-
-                        return;
-                    }
-                });
-
-                await RateApplicationInApp();
+                Preferences.Set("application_counter", 0);
+                return;
             }
+
+            await RateApplicationInApp();
         }
 
         private async Task RateApplicationInApp()
@@ -57,19 +59,17 @@ namespace AppRatingSample
 
         private async Task RateApplicationOnStore()
         {
-            await MainThread.InvokeOnMainThreadAsync(async () =>
+            try
             {
-                try
-                {
-                    await _appRating.PerformRatingOnStoreAsync(packageName: androidPackageName, applicationId: iOSApplicationId, productId: windowsProductId);
-                }
-                catch (Exception ex)
-                {
-                    // Handle exception here...
-                }
-            });
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    _appRating.PerformRatingOnStoreAsync(packageName: androidPackageName, applicationId: iOSApplicationId, productId: windowsProductId));
 
-            Preferences.Set("application_rated", true);
+                Preferences.Set("application_rated", true);
+            }
+            catch (Exception)
+            {
+                // Handle exception here...
+            }
         }
 
         private void InAppRating_Clicked(object sender, EventArgs e)

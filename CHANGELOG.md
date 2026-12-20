@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.1 (2026/12/20)
+[Full Changelog](https://github.com/FabriBertani/Plugin.Maui.AppRating/compare/v1.3.0...v1.3.1)
+
+**Fixed bugs:**
+- Windows in-app review now completes the returned task on every path, including Store errors, and uses the active window handle.
+- Android in-app review runs on the main thread, reports a failed launch as a failure, and no longer gets stuck after a setup error or throws from the Play callback.
+- Apple App Store IDs accept a numeric ID or an optional `id` prefix, so store links no longer double the prefix.
+- iOS store review opens `itms-apps://` and falls back to the HTTPS listing. Mac Catalyst opens `macappstore://` and uses the same fallback.
+- iOS 16+ and Mac Catalyst 16.1+ call `AppStore.RequestReview`. Older supported versions use `SKStoreReviewController` with the foreground scene. A missing scene is reported when `ThrowErrors` is set, and `isTestOrDebugMode` skips StoreKit on Apple platforms.
+- The sample and README no longer request a review after the user declines, increment the prompt counter, and record a rating only after the call succeeds.
+
+**Implemented enhancements:**
+- Updated sample projects.
+- Added a GitHub Actions workflow for NuGet publishing to improve transparency and traceability.
+
 ## 1.3.0 (2025/07/27)
 [Full Changelog](https://github.com/FabriBertani/Plugin.Maui.AppRating/compare/v1.2.3...v1.3.0)
 

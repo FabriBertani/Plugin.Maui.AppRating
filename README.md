@@ -18,7 +18,7 @@
 `Plugin.Maui.AppRating` is available via NuGet, grab the latest package and install it in your solution:
 
 ```bash
-dotnet add package Plugin.Maui.AppRating --version 1.3.0
+dotnet add package Plugin.Maui.AppRating --version 1.3.1
 ```
 
 In your `MauiProgram` class add the following using statement:
@@ -33,14 +33,16 @@ Finally, add the default instance of the plugin as a singleton to inject it in y
 builder.Services.AddSingleton<IAppRating>(AppRating.Default);
 ```
 
-## Version 1.3.0
-### New Features
-- Removed `.Net8` platform support.
-- Added `.Net10` support to all platforms.
-- Update Android review package.
-- Updated sample project.
+## Version 1.3.1
+### What's new?
+- Windows and Android in-app review no longer hang or report a failed flow as success.
+- Apple store links accept `389801252` or `id389801252`.
+- iOS 16+ and Mac Catalyst 16.1+ use `AppStore.RequestReview`.
+- `isTestOrDebugMode` skips StoreKit on Apple platforms.
+- The usage sample increments its counter, honors a decline, and records a rating only after the call succeeds.
+- Added a GitHub Actions workflow for NuGet publishing to improve transparency and traceability.
 
-Click [here](https://github.com/FabriBertani/Plugin.Maui.AppRating/releases/tag/v1.3.0) to see the full Changelog!
+See the [full changelog for v.1.3.1 here](https://github.com/FabriBertani/Plugin.Maui.AppRating/blob/main/CHANGELOG.md).
 
 ## :warning: Considerations regarding new platform policies :warning:
 ### Android
@@ -99,7 +101,7 @@ await _appRating.PerformRatingOnStoreAsync(packageName: "com.instagram.android")
 /// </summary>
 Task PerformInAppRateAsync();
 ```
-> if the device current OS version is _10.3+_ in **iOS**, or _14.0+_ in **Mac Catalyst**, this method will raise an in-app review popup of your current application, otherwise, it will display a console log error announcing that it's not supported.
+> On iOS 16 and later, and on Mac Catalyst 16.1 and later, this calls `AppStore.RequestReview`. On iOS 15 and on Mac Catalyst 15 through 16.0 it uses `SKStoreReviewController`. If no foreground window scene is available, the call logs an error and throws when `ThrowErrors` is set. Passing `true` skips the StoreKit request.
 
 ```csharp
 /// <summary>
@@ -119,11 +121,11 @@ bool ThrowErrors
 
 If the method fails, it will display an error through the console and throw the exception if `ThrowErrors` is set to `true`.
 
-`applicationId` property is the **_StoreId_** of your application and it **must** be provided as a named argument to open the store page on the store app or browser.
+`applicationId` is the numeric **App Store ID**. An optional `id` prefix is accepted (`389801252` or `id389801252`). It **must** be provided as a named argument to open the store page on the store app or browser.
 
 #### Example
 ```csharp
-await _appRating.PerformRatingOnStoreAsync(applicationId: "id389801252");
+await _appRating.PerformRatingOnStoreAsync(applicationId: "389801252");
 ```
 
 ### Windows
@@ -170,7 +172,7 @@ public partial class MainPage : ContentPage
 
     // We are using the Instagram application as an example here
     private const string androidPackageName = "com.instagram.android";
-    private const string iOSApplicationId = "id389801252";
+    private const string iOSApplicationId = "389801252";
     private const string windowsProductId = "9nblggh5l9xt";
 
     public MainPage(IAppRating appRating)
@@ -188,24 +190,29 @@ public partial class MainPage : ContentPage
 
     private async Task CheckAppCountAndRate()
     {
-        if (Preferences.Get("application_counter",0) >= 5)
+        var count = Preferences.Get("application_counter", 0) + 1;
+        Preferences.Set("application_counter", count);
+
+        if (count < 5)
+            return;
+
+        var wantsToRate = await MainThread.InvokeOnMainThreadAsync(() =>
+            DisplayAlertAsync("Rate this App!", "Are you enjoying the so far? Would you like to leave a review in the store?", "Yes", "No"));
+
+        if (!wantsToRate)
         {
-            if (!await DisplayAlert("Rate this App!", "Are you enjoying the so far? Would you like to leave a review in the store?", "Yes", "No"))
-            {
-                Preferences.Set("application_counter", 0);
-
-                return;
-            }
-
-            await RateApplicationInApp();
+            Preferences.Set("application_counter", 0);
+            return;
         }
+
+        await RateApplicationInApp();
     }
 
-    private Task RateApplicationInApp()
+    private async Task RateApplicationInApp()
     {
         await MainThread.InvokeOnMainThreadAsync(async () =>
         {
-# if DEBUG
+#if DEBUG
             await _appRating.PerformInAppRateAsync(true);
 #else
             await _appRating.PerformInAppRateAsync();
@@ -213,27 +220,21 @@ public partial class MainPage : ContentPage
         });
 
         Preferences.Set("application_rated", true);
-
-        return Task.CompletedTask;
     }
 
-    private Task RateApplicationOnStore()
+    private async Task RateApplicationOnStore()
     {
-        await MainThread.InvokeOnMainThreadAsync(async () =>
+        try
         {
-            try
-            {
-                await _appRating.PerformRatingOnStoreAsync(packageName: androidPackageName, applicationId: iOSApplicationId, productId: windowsProductId);
-            }
-            catch (Exception ex)
-            {
-                // Handle the exception here...
-            }
-        });
+            await MainThread.InvokeOnMainThreadAsync(() =>
+                _appRating.PerformRatingOnStoreAsync(packageName: androidPackageName, applicationId: iOSApplicationId, productId: windowsProductId));
 
-        Preferences.Set("application_rated", true);
-
-        return Task.CompletedTask;
+            Preferences.Set("application_rated", true);
+        }
+        catch (Exception)
+        {
+            // Handle the exception here...
+        }
     }
 
     private void InAppRating_Clicked(object sender, EventArgs e)
