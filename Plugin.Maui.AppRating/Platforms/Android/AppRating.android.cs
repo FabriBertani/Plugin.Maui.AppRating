@@ -6,17 +6,11 @@ using Google.Android.Play.Core.Review.Testing;
 
 namespace Plugin.Maui.AppRating;
 
-internal partial class AppRatingImplementation : Java.Lang.Object, IAppRating, Android.Gms.Tasks.IOnCompleteListener
+internal partial class AppRatingImplementation : IAppRating
 {
     private readonly Lock _rateLock = new();
 
     private TaskCompletionSource<bool>? _inAppRateTcs;
-
-    private IReviewManager? _reviewManager;
-
-    private Android.Gms.Tasks.Task? _launchTask;
-
-    private bool _forceReturn;
 
     /// <summary>
     /// If set to true, exceptions will be thrown when an error occurs.
@@ -28,37 +22,62 @@ internal partial class AppRatingImplementation : Java.Lang.Object, IAppRating, A
     /// </summary>
     public async Task PerformInAppRateAsync(bool isTestOrDebugMode = false)
     {
+        TaskCompletionSource<bool> tcs;
+
         lock (_rateLock)
         {
-            if (_inAppRateTcs is not null && !_inAppRateTcs.Task.IsCompleted)
-                throw new Exception("In-app rating flow is already in progress.");
+            if (_inAppRateTcs is { Task.IsCompleted: false })
+                throw new InvalidOperationException("In-app rating flow is already in progress.");
 
-            _inAppRateTcs?.TrySetCanceled();
-
-            _inAppRateTcs = CreateCompletionSource();
+            tcs = _inAppRateTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        _reviewManager = isTestOrDebugMode
-            ? new FakeReviewManager(Android.App.Application.Context)
-            : ReviewManagerFactory.Create(Android.App.Application.Context);
-
-        _forceReturn = false;
-
-        var request = _reviewManager.RequestReviewFlow();
-
-        request.AddOnCompleteListener(this);
+        IReviewManager? manager = null;
+        Android.Gms.Tasks.Task? request = null;
 
         try
         {
-            await _inAppRateTcs.Task;
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                var activity = Platform.CurrentActivity
+                    ?? throw new InvalidOperationException("No current Activity is available for in-app review.");
+
+                manager = isTestOrDebugMode
+                    ? new FakeReviewManager(activity)
+                    : ReviewManagerFactory.Create(activity);
+
+                request = manager.RequestReviewFlow()
+                    ?? throw new InvalidOperationException("RequestReviewFlow returned no task.");
+
+                request.AddOnCompleteListener(new ReviewRequestListener(manager, activity, tcs, ThrowErrors));
+            });
+
+            await tcs.Task.ConfigureAwait(false);
+        }
+        catch
+        {
+            tcs.TrySetCanceled();
+
+            throw;
         }
         finally
         {
-            _reviewManager?.Dispose();
+            try
+            {
+                request?.Dispose();
 
-            request?.Dispose();
+                manager?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError($"Error disposing in-app review resources. {ex}");
+            }
 
-            _launchTask?.Dispose();
+            lock (_rateLock)
+            {
+                if (ReferenceEquals(_inAppRateTcs, tcs))
+                    _inAppRateTcs = null;
+            }
         }
     }
 
@@ -83,6 +102,7 @@ internal partial class AppRatingImplementation : Java.Lang.Object, IAppRating, A
         if (!string.IsNullOrEmpty(packageName))
         {
             var context = Platform.AppContext;
+
             var url = $"market://details?id={packageName}";
 
             try
@@ -143,49 +163,108 @@ internal partial class AppRatingImplementation : Java.Lang.Object, IAppRating, A
         return Task.CompletedTask;
     }
 
-    public void OnComplete(Android.Gms.Tasks.Task task)
+    private sealed class ReviewRequestListener(IReviewManager manager,
+                                               Android.App.Activity activity,
+                                               TaskCompletionSource<bool> tcs,
+                                               bool throwErrors)
+        : Java.Lang.Object, Android.Gms.Tasks.IOnCompleteListener
     {
-        lock (_rateLock)
-        {
-            if (!task.IsSuccessful || _forceReturn)
-            {
-                _inAppRateTcs?.TrySetResult(_forceReturn);
+        private readonly IReviewManager _manager = manager;
+        private readonly Android.App.Activity _activity = activity;
+        private readonly TaskCompletionSource<bool> _tcs = tcs;
+        private readonly bool _throwErrors = throwErrors;
 
-                _launchTask?.Dispose();
+        public void OnComplete(Android.Gms.Tasks.Task task)
+        {
+            if (!task.IsSuccessful)
+            {
+                Fail(task, "In-app review request failed.");
 
                 return;
             }
 
             try
             {
-                ReviewInfo reviewInfo = (ReviewInfo)task.GetResult(Java.Lang.Class.FromType(typeof(ReviewInfo)));
+                var reviewInfo = task.GetResult(Java.Lang.Class.FromType(typeof(ReviewInfo))) as ReviewInfo
+                    ?? throw new InvalidOperationException("Review request returned no ReviewInfo.");
 
-                _forceReturn = true;
-
-                _launchTask = _reviewManager?.LaunchReviewFlow(Platform.CurrentActivity, reviewInfo);
-
-                _launchTask?.AddOnCompleteListener(this);
+                if (MainThread.IsMainThread)
+                    Launch(reviewInfo);
+                else
+                    MainThread.BeginInvokeOnMainThread(() => Launch(reviewInfo));
             }
-            catch (Exception ex)
+            catch (System.Exception ex)
             {
-                System.Diagnostics.Trace.TraceError("There was an error launching in-app review. Please try again.");
+                System.Diagnostics.Trace.TraceError($"There was an error launching in-app review. {ex}");
 
-                if (_inAppRateTcs is not null)
-                {
-                    if (ThrowErrors)
-                        _inAppRateTcs.TrySetException(ex);
-                    else
-                        _inAppRateTcs.TrySetResult(false);
-                }
-
-                if (ThrowErrors)
-                    throw;
-
-                System.Diagnostics.Trace.TraceError($"Error message: {ex.Message}");
-                System.Diagnostics.Trace.TraceError($"Stacktrace: {ex}");
+                Fail(ex);
             }
+        }
+
+        private void Launch(ReviewInfo reviewInfo)
+        {
+            try
+            {
+                var launchTask = _manager.LaunchReviewFlow(_activity, reviewInfo)
+                    ?? throw new InvalidOperationException("LaunchReviewFlow returned no task.");
+
+                launchTask.AddOnCompleteListener(new ReviewLaunchListener(_tcs, _throwErrors));
+            }
+            catch (System.Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError($"There was an error launching in-app review. {ex}");
+
+                Fail(ex);
+            }
+        }
+
+        private void Fail(Android.Gms.Tasks.Task task, string message)
+        {
+            if (task.Exception is not null)
+                System.Diagnostics.Trace.TraceError($"{message} {task.Exception}");
+            else
+                System.Diagnostics.Trace.TraceError(message);
+
+            Fail(task.Exception ?? (System.Exception)new InvalidOperationException(message));
+        }
+
+        private void Fail(System.Exception ex)
+        {
+            if (_throwErrors)
+                _tcs.TrySetException(ex);
+            else
+                _tcs.TrySetResult(false);
         }
     }
 
-    private static TaskCompletionSource<bool> CreateCompletionSource() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private sealed class ReviewLaunchListener(TaskCompletionSource<bool> tcs, bool throwErrors)
+        : Java.Lang.Object, Android.Gms.Tasks.IOnCompleteListener
+    {
+        private readonly TaskCompletionSource<bool> _tcs = tcs;
+        private readonly bool _throwErrors = throwErrors;
+
+        public void OnComplete(Android.Gms.Tasks.Task task)
+        {
+            if (!task.IsSuccessful)
+            {
+                if (task.Exception is not null)
+                    System.Diagnostics.Trace.TraceError($"In-app review launch failed. {task.Exception}");
+                else
+                    System.Diagnostics.Trace.TraceError("In-app review launch failed.");
+
+                System.Exception error = task.Exception is not null
+                    ? task.Exception
+                    : new InvalidOperationException("In-app review launch failed.");
+
+                if (_throwErrors)
+                    _tcs.TrySetException(error);
+                else
+                    _tcs.TrySetResult(false);
+
+                return;
+            }
+
+            _tcs.TrySetResult(true);
+        }
+    }
 }

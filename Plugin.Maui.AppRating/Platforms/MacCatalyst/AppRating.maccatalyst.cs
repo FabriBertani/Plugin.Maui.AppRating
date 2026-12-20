@@ -14,23 +14,41 @@ internal partial class AppRatingImplementation : IAppRating
     /// <summary>
     /// Open in-app review popup of your current application.
     /// </summary>
+    /// <param name="isTestOrDebugMode">When <see langword="true"/>, the StoreKit request is skipped.</param>
     public Task PerformInAppRateAsync(bool isTestOrDebugMode)
     {
-        if (UIDevice.CurrentDevice.CheckSystemVersion(16, 0))
-            return MainThread.InvokeOnMainThreadAsync(PerformInAppRateOnMacCatalyst16AndAboveAsync);
-        else if (UIDevice.CurrentDevice.CheckSystemVersion(14, 0))
-            return MainThread.InvokeOnMainThreadAsync(PerformInAppRateOnMacCatalyst14AndAboveAsync);
-        else
+        if (isTestOrDebugMode)
         {
-            var errorMessage = "Your current Mac Catalyst version doesn't support in-app rating.";
-
-            System.Diagnostics.Trace.TraceError(errorMessage);
-
-            if (ThrowErrors)
-                throw new NotSupportedException(errorMessage);
+            System.Diagnostics.Trace.TraceInformation("In-app review was skipped because isTestOrDebugMode is true. Apple has no fake review manager.");
 
             return Task.CompletedTask;
         }
+
+        return MainThread.InvokeOnMainThreadAsync(RequestReview);
+    }
+
+    private void RequestReview()
+    {
+        var windowScene = UIApplication.SharedApplication?.ConnectedScenes?
+            .OfType<UIWindowScene>()
+            .FirstOrDefault(scene => scene.ActivationState == UISceneActivationState.ForegroundActive);
+
+        if (windowScene is null)
+        {
+            const string message = "No foreground window scene is available for in-app review.";
+
+            System.Diagnostics.Trace.TraceError(message);
+
+            if (ThrowErrors)
+                throw new InvalidOperationException(message);
+
+            return;
+        }
+
+        if (OperatingSystem.IsMacCatalystVersionAtLeast(16, 1))
+            AppStore.RequestReview(windowScene);
+        else
+            SKStoreReviewController.RequestReview(windowScene);
     }
 
     /// <summary>
@@ -51,9 +69,9 @@ internal partial class AppRatingImplementation : IAppRating
     /// <param name="productId">Use <b>productId</b> for Windows.</param>
     public async Task PerformRatingOnStoreAsync(string packageName = "", string applicationId = "", string productId = "")
     {
-        if (string.IsNullOrWhiteSpace(applicationId))
+        if (!AppleAppId.TryNormalize(applicationId, out var appStoreId))
         {
-            var errorMessage = "Please provide the ApplicationId for Apple App Store.";
+            var errorMessage = "Please provide the numeric ApplicationId for the Apple App Store. An optional 'id' prefix is accepted.";
 
             System.Diagnostics.Trace.TraceError(errorMessage);
 
@@ -63,16 +81,14 @@ internal partial class AppRatingImplementation : IAppRating
             return;
         }
 
-        var url = GetAppStoreReviewUrl(applicationId);
-
         try
         {
-            var success = await MainThread.InvokeOnMainThreadAsync(async () =>
-            {
-                return await UIApplication.SharedApplication.OpenUrlAsync(url, new UIApplicationOpenUrlOptions());
-            });
+            var opened = await OpenUrlAsync(new NSUrl(AppleAppId.MacReviewUrl(appStoreId)));
 
-            if (!success)
+            if (!opened)
+                opened = await OpenUrlAsync(new NSUrl(AppleAppId.HttpsReviewUrl(appStoreId)));
+
+            if (!opened)
             {
                 System.Diagnostics.Trace.TraceError("The App Store URL could not be opened. The system returned 'false'.");
 
@@ -92,36 +108,7 @@ internal partial class AppRatingImplementation : IAppRating
         }
     }
 
-    private static Task PerformInAppRateOnMacCatalyst16AndAboveAsync()
-    {
-#if MACCATALYST16_1_OR_GREATER
-        if (UIApplication.SharedApplication?.ConnectedScenes?
-            .OfType<UIScene>()?
-            .FirstOrDefault(ws => ws.ActivationState == UISceneActivationState.ForegroundActive) is UIWindowScene windowScene)
-        {
-#pragma warning disable APL0004, CA1416
-            AppStore.RequestReview(windowScene);
-#pragma warning restore APL0004, CA1416
-        }
-#endif
-
-        return Task.CompletedTask;
-    }
-
-    private static Task PerformInAppRateOnMacCatalyst14AndAboveAsync()
-    {
-        if (UIApplication.SharedApplication?.ConnectedScenes?
-            .OfType<UIScene>()?
-            .FirstOrDefault(ws => ws.ActivationState == UISceneActivationState.ForegroundActive) is UIWindowScene windowScene)
-        {
-            SKStoreReviewController.RequestReview(windowScene);
-        }
-
-        return Task.CompletedTask;
-    }
-
-    private static NSUrl GetAppStoreReviewUrl(string applicationId)
-    {
-        return new NSUrl($"itms-apps://itunes.apple.com/app/id{applicationId}?action=write-review");
-    }
+    private static Task<bool> OpenUrlAsync(NSUrl url)
+        => MainThread.InvokeOnMainThreadAsync(() =>
+            UIApplication.SharedApplication.OpenUrlAsync(url, new UIApplicationOpenUrlOptions()));
 }
